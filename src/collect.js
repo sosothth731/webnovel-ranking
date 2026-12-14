@@ -3,11 +3,14 @@ import { collectKakaoPage } from "./scrapers/kakaopage.js";
 import { collectRidibooks } from "./scrapers/ridibooks.js";
 import { collectNaverSeries } from "./scrapers/naverseries.js";
 import { collectNaverDailyFreeNewRomance } from "./scrapers/naverseries-dailyfree-romance.js";
+import { collectNaverVolumeRomanceNew } from "./scrapers/naverseries-volume-romance.js";
 import {
   appendRowsToCsv,
   writeDailySnapshotCsv,
   appendRomanceRowsToCsv,
   writeRomanceDailySnapshotCsv,
+  appendVolumeRowsToCsv,
+  writeVolumeDailySnapshotCsv,
 } from "./lib/csv.js";
 import { closeBrowser } from "./lib/browser.js";
 
@@ -67,6 +70,28 @@ async function main() {
       status: "실패",
       error: err.message,
     });
+  }
+
+  // 네이버시리즈 "단행본" 로맨스 신작(최근 N일 이내 론칭)의 다운로드수/댓글수/별점 추이 별도 수집.
+  // 연재작과 달리 단행본은 매일10시무료 목록에 잡히지 않아 단행본 목록을 따로 훑는다.
+  const volumeLabel = "네이버시리즈-단행본 로맨스 신작";
+  process.stdout.write(`\n[${volumeLabel}] 수집 시작...\n`);
+  try {
+    const volumeRows = await collectNaverVolumeRomanceNew();
+    if (volumeRows.length) {
+      const { filePath, collectedDate, count } = await appendVolumeRowsToCsv(volumeRows);
+      const dailyPath = await writeVolumeDailySnapshotCsv(volumeRows);
+      process.stdout.write(
+        `[${volumeLabel}] 완료: ${count}건 (${collectedDate})\n- 누적 파일: ${filePath}\n- 오늘자 스냅샷: ${dailyPath}\n`
+      );
+      summary.push({ platform: volumeLabel, status: "성공", count });
+    } else {
+      process.stdout.write(`[${volumeLabel}] 완료: 오늘은 해당하는 작품이 없습니다.\n`);
+      summary.push({ platform: volumeLabel, status: "성공", count: 0 });
+    }
+  } catch (err) {
+    console.error(`[${volumeLabel}] 실패: ${err.message}`);
+    summary.push({ platform: volumeLabel, status: "실패", error: err.message });
   }
 
   process.stdout.write("\n===== 실행 요약 =====\n");

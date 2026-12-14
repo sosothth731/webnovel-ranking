@@ -5,15 +5,43 @@ const DEFAULT_HEADERS = {
 };
 
 /**
- * 실패 시 최대 2회까지 재시도하는 fetch 래퍼.
+ * 네트워크 단계에서 실패한(HTTP 응답 자체를 받지 못한) 오류를 읽기 쉽게 감싼다.
+ * Node의 fetch는 연결 거부·DNS 실패·타임아웃·TLS 오류를 전부 "fetch failed"로만 알려주고
+ * 진짜 원인은 error.cause에 숨기므로, 그 코드(ECONNRESET, ENOTFOUND, UND_ERR_CONNECT_TIMEOUT 등)를 꺼내 붙인다.
+ * 주소의 쿼리스트링(비밀값이 들어 있을 수 있음)은 로그에 남기지 않고 호스트만 적는다.
+ */
+function describeNetworkError(err, url) {
+  if (typeof err?.message === "string" && err.message.startsWith("HTTP ")) return err;
+  const cause = err?.cause;
+  const detail = [cause?.code, cause?.message].filter(Boolean).join(" ");
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    host = "(주소 형식 오류)";
+  }
+  const wrapped = new Error(
+    `네트워크 오류: ${err?.message ?? err}${detail ? ` [${detail}]` : ""} - ${host}`
+  );
+  wrapped.cause = err;
+  return wrapped;
+}
+
+/**
+ * 실패 시 재시도하는 fetch 래퍼. 기본은 최대 2회(0.8초, 1.6초 간격).
+ * options.retries / options.retryDelayMs 로 횟수와 기본 대기 시간을 바꿀 수 있다
+ * (대기 시간은 시도 횟수에 비례해 늘어난다). 이 두 값은 fetch 자체에는 전달되지 않는다.
  */
 async function fetchWithRetry(url, options = {}, retries = 2) {
+  const { retries: optRetries, retryDelayMs, ...fetchOptions } = options;
+  const maxRetries = optRetries ?? retries;
+  const baseDelay = retryDelayMs ?? 800;
   let lastError;
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const res = await fetch(url, {
-        ...options,
-        headers: { ...DEFAULT_HEADERS, ...(options.headers || {}) },
+        ...fetchOptions,
+        headers: { ...DEFAULT_HEADERS, ...(fetchOptions.headers || {}) },
       });
       if (!res.ok) {
         const diag = ["server", "cf-ray", "cf-mitigated"]
@@ -24,9 +52,9 @@ async function fetchWithRetry(url, options = {}, retries = 2) {
       }
       return res;
     } catch (err) {
-      lastError = err;
-      if (attempt < retries) {
-        await sleep(800 * (attempt + 1));
+      lastError = describeNetworkError(err, url);
+      if (attempt < maxRetries) {
+        await sleep(baseDelay * (attempt + 1));
       }
     }
   }

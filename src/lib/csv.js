@@ -236,3 +236,85 @@ export async function writeRomanceDailySnapshotCsv(rows, outputDir = "output") {
 
   return filePath;
 }
+
+// ── 네이버시리즈 단행본 로맨스 신작 전용 데이터셋 ──────────────────────────
+// 위 로맨스 신작 데이터셋과 같은 방식(같은 날짜 데이터는 교체, 다른 날짜는 누적)으로 저장한다.
+// 단행본은 출판사·총권수·19금·연재본 연결 여부가 추가로 필요해서 컬럼을 따로 둔다.
+
+const VOLUME_HEADER = [
+  "확인날짜",
+  "작품명",
+  "작가명",
+  "출판사",
+  "론칭일",
+  "총권수",
+  "별점",
+  "댓글수",
+  "다운로드수",
+  "19금",
+  "연재본연결",
+  "키워드",
+  "URL",
+];
+
+function volumeRowToCsvLine(row, collectedDate) {
+  return [
+    collectedDate,
+    row.title,
+    row.author,
+    row.publisher,
+    row.launchDate,
+    row.volumeCount,
+    row.rating,
+    row.commentCount,
+    row.downloadCount,
+    row.adult,
+    row.serialLinked,
+    row.keywords,
+    row.url,
+  ]
+    .map(csvEscape)
+    .join(",");
+}
+
+/**
+ * rows를 output/naver_volume_romance_new.csv 에 저장합니다.
+ * 같은 날짜(확인날짜)의 기존 데이터는 지우고 새로 쓰며, 다른 날짜 데이터는 그대로 유지합니다.
+ */
+export async function appendVolumeRowsToCsv(rows, outputDir = "output") {
+  await mkdir(outputDir, { recursive: true });
+  const filePath = path.join(outputDir, "naver_volume_romance_new.csv");
+  const collectedDate = todayKoreaDate();
+
+  let keptLines = [];
+  if (await fileExists(filePath)) {
+    const raw = await readFile(filePath, "utf8");
+    const dataRecords = parseCsv(raw).slice(1);
+    keptLines = dataRecords
+      .filter((r) => r[0] !== collectedDate)
+      .map((r) => r.map(csvEscape).join(","));
+  }
+
+  const newLines = rows.map((row) => volumeRowToCsvLine(row, collectedDate));
+  const allLines = [...keptLines, ...newLines];
+  const body = allLines.length ? allLines.join("\r\n") + "\r\n" : "";
+  await writeFile(filePath, "\ufeff" + VOLUME_HEADER.join(",") + "\r\n" + body, "utf8");
+
+  return { filePath, collectedDate, count: rows.length };
+}
+
+/** 오늘 날짜 전용 스냅샷 (output/daily_volume/YYYY-MM-DD.csv). */
+export async function writeVolumeDailySnapshotCsv(rows, outputDir = "output") {
+  const collectedDate = todayKoreaDate();
+  const dailyDir = path.join(outputDir, "daily_volume");
+  await mkdir(dailyDir, { recursive: true });
+  const filePath = path.join(dailyDir, `${collectedDate}.csv`);
+
+  const lines = rows.map((row) => volumeRowToCsvLine(row, collectedDate));
+  await writeFile(
+    filePath,
+    "\ufeff" + VOLUME_HEADER.join(",") + "\r\n" + lines.join("\r\n") + "\r\n",
+    "utf8"
+  );
+  return filePath;
+}

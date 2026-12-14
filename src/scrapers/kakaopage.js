@@ -44,7 +44,11 @@ export async function collectKakaoPage() {
     );
   }
 
+  // 랭킹 호출이 일시적인 네트워크 끊김으로 실패하면 그날 카카오 데이터가 통째로 빠지므로,
+  // 다른 호출보다 오래(5초 간격, 최대 4회 재시도) 버틴다.
   const json = await fetchJson(apiUrl, {
+    retries: 4,
+    retryDelayMs: 5000,
     headers: {
       Referer: LANDING_URL,
       Origin: "https://page.kakao.com",
