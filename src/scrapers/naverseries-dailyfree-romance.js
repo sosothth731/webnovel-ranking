@@ -1,9 +1,14 @@
 import * as cheerio from "cheerio";
 import { fetchHtml, sleep, extractHashtags, extractEarliestDate } from "../lib/http.js";
+import { findFollowUps } from "../lib/followup.js";
+import { todayKoreaDate } from "../lib/csv.js";
 
 const LIST_URL_BASE =
   "https://series.naver.com/novel/specialFreeList.series?specialFreeTypeCode=FREEFROMTODAY&orderTypeCode=NEW";
 const REQUEST_DELAY_MS = Number(process.env.REQUEST_DELAY_MS || 500);
+const OUTPUT_CSV = "output/naver_dailyfree_romance_new.csv";
+// 신규 뱃지가 사라진 뒤에도 론칭 후 며칠까지 이어서 기록할지 (D+30 체크포인트를 채우려면 30 이상)
+const FOLLOW_UP_DAYS = Number(process.env.FOLLOW_UP_DAYS || 31);
 const MAX_PAGES_SAFETY = 200; // 사이트가 이상하게 응답해도 무한루프에 빠지지 않도록 하는 안전장치
 
 /**
@@ -79,6 +84,41 @@ export async function collectNaverDailyFreeNewRomance() {
     });
   }
 
+  // 신규 뱃지가 사라진 작품도 론칭 후 FOLLOW_UP_DAYS일까지는 계속 기록한다.
+  // (이게 없으면 작품이 D+13 즈음 기록에서 사라져 D+30 값을 얻을 수 없다.)
+  const followUps = await findFollowUps(
+    OUTPUT_CSV,
+    new Set(rows.map((r) => r.url)),
+    FOLLOW_UP_DAYS,
+    todayKoreaDate()
+  );
+  let followed = 0;
+  for (const fu of followUps) {
+    const productNo = (fu.url.match(/productNo=(\d+)/) || [])[1];
+    if (!productNo) continue;
+    try {
+      // 론칭일은 이미 알고 있으므로 회차 목록 조회를 생략한다 (작품당 요청 1회)
+      const detail = await fetchRomanceDetail(productNo, fu.launchDate);
+      rows.push({
+        title: fu.title,
+        author: fu.author,
+        launchDate: fu.launchDate,
+        rating: detail.rating,
+        commentCount: detail.commentCount,
+        downloadCount: detail.downloadCount,
+        keywords: detail.keywords,
+        url: fu.url,
+      });
+      followed++;
+    } catch (err) {
+      console.warn(`[네이버시리즈-매일10시무료] 후속 추적 실패 ${fu.title}: ${err.message}`);
+    }
+    await sleep(REQUEST_DELAY_MS);
+  }
+  process.stdout.write(
+    `[네이버시리즈-매일10시무료] 신규 뱃지 ${rows.length - followed}건 + 후속 추적 ${followed}건(대상 ${followUps.length}건)\n`
+  );
+
   return rows;
 }
 
@@ -128,7 +168,7 @@ function parseListPage($) {
  * - 장르/키워드: meta[name="description"] 안의 #해시태그들 (기존 top100 스크레이퍼와 동일 방식)
  * - 론칭일: sVolumeListUrl을 오름차순으로 호출해 1화 등록일 조회 (top100 스크레이퍼와 동일 로직)
  */
-async function fetchRomanceDetail(productNo) {
+async function fetchRomanceDetail(productNo, knownLaunchDate = "") {
   const url = `https://series.naver.com/novel/detail.series?productNo=${productNo}`;
   const html = await fetchHtml(url);
   const $ = cheerio.load(html);
@@ -141,8 +181,8 @@ async function fetchRomanceDetail(productNo) {
   const keywords = extractHashtags(description);
   const isRomance = keywords.split(" ").includes("#로맨스");
 
-  let launchDate = "";
-  const volumeListMatch = html.match(/sVolumeListUrl\s*:\s*'([^']+)'/);
+  let launchDate = knownLaunchDate;
+  const volumeListMatch = knownLaunchDate ? null : html.match(/sVolumeListUrl\s*:\s*'([^']+)'/);
   if (volumeListMatch) {
     let volumeListPath = volumeListMatch[1];
     if (volumeListPath.includes("sortOrder=")) {

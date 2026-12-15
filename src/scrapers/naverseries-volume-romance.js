@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import { fetchHtml, sleep, extractHashtags, extractEarliestDate } from "../lib/http.js";
+import { findFollowUps } from "../lib/followup.js";
 
 // 네이버시리즈 웹소설 메뉴의 "인기 단행본" 목록 주소(상세페이지 LNB에서 확인됨).
 // orderTypeCode=NEW(최신순)는 "매일10시무료" 목록에서 쓰던 값을 그대로 붙인 것이라,
@@ -15,6 +16,7 @@ const NEW_WINDOW_DAYS = Number(process.env.VOLUME_NEW_WINDOW_DAYS || 30);
 // 목록은 앞쪽부터 이 쪽수/작품 수까지만 훑는다 (작품마다 상세페이지를 추가 조회하므로 상한이 필요).
 const MAX_LIST_PAGES = Number(process.env.VOLUME_MAX_LIST_PAGES || 6);
 const MAX_ITEMS = Number(process.env.VOLUME_MAX_ITEMS || 100);
+const OUTPUT_CSV = "output/naver_volume_romance_new.csv";
 
 /**
  * 네이버시리즈 "단행본" 로맨스 신작의 다운로드수·댓글수·별점을 수집한다.
@@ -82,20 +84,28 @@ export async function collectNaverVolumeRomanceNew() {
     launchDates.push(launchDate);
     if (!isWithinDays(launchDate, NEW_WINDOW_DAYS, today)) continue;
 
-    rows.push({
-      title: item.title || detail.title,
-      author: item.author || detail.author,
-      publisher: detail.publisher,
-      launchDate,
-      volumeCount: detail.volumeCount,
-      rating: detail.rating,
-      commentCount: detail.commentCount,
-      downloadCount: detail.downloadCount,
-      adult: detail.adult ? "Y" : "N",
-      serialLinked: detail.serialLinked ? "Y" : "N",
-      keywords: detail.keywords,
-      url,
-    });
+    rows.push(buildRow(item, detail, launchDate, url));
+  }
+
+  // 목록 앞쪽에서 밀려난 작품도 론칭 후 30일(체크포인트 D+30)까지는 직접 열어서 계속 기록한다.
+  const followUps = await findFollowUps(
+    OUTPUT_CSV,
+    new Set(rows.map((r) => r.url)),
+    NEW_WINDOW_DAYS,
+    today
+  );
+  let followed = 0;
+  for (const fu of followUps) {
+    try {
+      const detail = parseVolumeDetail(await fetchHtml(fu.url));
+      if (detail) {
+        rows.push(buildRow({ title: fu.title, author: fu.author }, detail, fu.launchDate, fu.url));
+        followed++;
+      }
+    } catch (err) {
+      console.warn(`[네이버시리즈-단행본] 후속 추적 실패 ${fu.title}: ${err.message}`);
+    }
+    await sleep(REQUEST_DELAY_MS);
   }
 
   launchDates.sort();
@@ -105,7 +115,8 @@ export async function collectNaverVolumeRomanceNew() {
   process.stdout.write(
     `[네이버시리즈-단행본] 목록 ${stats.scanned}건 확인 / 로맨스 ${stats.romance}건 / ` +
       `론칭일 범위 ${range} / 최근 ${NEW_WINDOW_DAYS}일 이내 ${rows.length}건 / ` +
-      `상세 파싱 실패 ${stats.parseFailed}건 / 론칭일 확인 실패 ${stats.noDate}건\n`
+      `상세 파싱 실패 ${stats.parseFailed}건 / 론칭일 확인 실패 ${stats.noDate}건 / ` +
+      `후속 추적 ${followed}건(대상 ${followUps.length}건)\n`
   );
 
   // 전부 파싱에 실패했다면 "신작이 없는 날"이 아니라 접근 차단·로그인 요구·구조 변경일 가능성이 크다.
@@ -117,6 +128,23 @@ export async function collectNaverVolumeRomanceNew() {
   }
 
   return rows;
+}
+
+function buildRow(item, detail, launchDate, url) {
+  return {
+    title: item.title || detail.title,
+    author: item.author || detail.author,
+    publisher: detail.publisher,
+    launchDate,
+    volumeCount: detail.volumeCount,
+    rating: detail.rating,
+    commentCount: detail.commentCount,
+    downloadCount: detail.downloadCount,
+    adult: detail.adult ? "Y" : "N",
+    serialLinked: detail.serialLinked ? "Y" : "N",
+    keywords: detail.keywords,
+    url,
+  };
 }
 
 function pageUrl(page) {

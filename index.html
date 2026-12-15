@@ -40,6 +40,7 @@
 
     --up: #3A6B45;
     --down: #B0506A;
+    --lhi-bg:#DDEFE0; --lhi-fg:#265C34; --lmid-bg:#EEECF4; --lmid-fg:#443F52; --llo-bg:#F6DDE3; --llo-fg:#8F2F4B;
   }
 
   [data-theme="dark"]{
@@ -68,6 +69,7 @@
 
     --up: #34D399;
     --down: #FB7185;
+    --lhi-bg:rgba(52,211,153,.16); --lhi-fg:#6EE7B7; --lmid-bg:rgba(255,255,255,.08); --lmid-fg:#D5D3DE; --llo-bg:rgba(251,113,133,.16); --llo-fg:#FDA4AF;
   }
   *{ box-sizing: border-box; }
   body{
@@ -382,6 +384,37 @@
   .compare-warn{ font-size:12.5px; color: var(--down); margin:0 0 12px; }
   .compare-note{ font-size:12px; color: var(--text-muted); margin-top:12px; }
 
+  /* 신작 추이 화면 */
+  .launch-table{ min-width:820px; }
+  .launch-table td.lc, .launch-table th.lc{ text-align:right; }
+  .launch-table th:first-child{ text-align:left; }
+  .lcell{ display:inline-flex; flex-direction:column; align-items:flex-end; min-width:76px; padding:6px 10px; border-radius:10px; font-family: var(--font-num); }
+  .lcell b{ font-size:14.5px; font-variant-numeric:tabular-nums; }
+  .lcell i{ font-style:normal; font-size:12px; }
+  .lcell.hi{ background:var(--lhi-bg); color:var(--lhi-fg); }
+  .lcell.mid{ background:var(--lmid-bg); color:var(--lmid-fg); }
+  .lcell.lo{ background:var(--llo-bg); color:var(--llo-fg); }
+  .lcell.base{ background:transparent; color:var(--text); }
+  .lcell.base i{ color:var(--text-muted); }
+  .launch-table .lname{ display:flex; flex-direction:column; gap:2px; text-align:left; }
+  .launch-table .lname a{ font-weight:700; }
+  .launch-table .lname a:hover{ text-decoration:underline; }
+  .launch-table .lname span{ font-size:12px; color:var(--text-muted); }
+  .launch-table tfoot th, .launch-table tfoot td{ background: var(--accent-soft); }
+  .launch-table .lnone{ font-size:12.5px; color:var(--text-muted); }
+  .lbtn{ all:unset; cursor:pointer; font-size:12px; color:var(--accent); font-weight:600; }
+  .lbtn:hover, .lbtn:focus-visible{ text-decoration:underline; }
+  .lbtn[aria-pressed="true"]{ color:var(--text-muted); cursor:default; text-decoration:none; }
+  .launch-h{ margin:20px 0 8px; font-size:17px; }
+  .launch-table .lgroup th{ text-align:left; background:var(--accent-soft); font-size:12.5px; font-weight:700; color:var(--text); }
+  .launch-table td.lc .lcell i + i{ margin-top:1px; }
+  .launch-more{ margin-top:12px; }
+  .launch-more button{ border:1px solid var(--hairline); background:var(--surface-solid); color:var(--text); border-radius:999px; padding:7px 14px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .launch-chart{ margin-top:24px; padding:20px 24px 14px; background:var(--surface-solid); border:1px solid var(--hairline); border-radius:16px; box-shadow:var(--shadow); }
+  .launch-chart h3{ margin:0 0 4px; font-size:16px; }
+  .launch-chart p{ margin:2px 0 10px; font-size:13px; color:var(--text-muted); }
+  .launch-chart svg{ display:block; width:100%; max-width:760px; height:auto; }
+
   /* 인사이트 화면 */
   .insight-header{ margin-bottom:22px; }
   .insight-title{ font-family:"Manrope",sans-serif; font-weight:800; font-size:22px; margin:0 0 4px; }
@@ -446,6 +479,7 @@
     <a href="#/" class="pill" id="navBoard">보드</a>
     <a href="#/insights" class="pill" id="navInsights">인사이트</a>
     <a href="#/compare" class="pill" id="navCompare">플랫폼별 비교</a>
+    <a href="#/launch" class="pill" id="navLaunch">신작 추이</a>
     <a href="#/romance" class="pill" id="navRomance">매일10시무료 로맨스 신작</a>
   </div>
   <div class="search-box">
@@ -506,6 +540,10 @@
 </div>
 
 <div id="insightsView" style="display:none;"></div>
+
+<div id="launchView" style="display:none;">
+  <div id="launchWrap"></div>
+</div>
 
 <div id="compareView" style="display:none;">
   <div id="compareWrap"></div>
@@ -571,6 +609,7 @@ function toggleTrend(){
 
 const CSV_PATH = "output/webnovel_ranking.csv";
 const ROMANCE_CSV_PATH = "output/naver_dailyfree_romance_new.csv";
+const VOLUME_CSV_PATH = "output/naver_volume_romance_new.csv";
 const PLATFORMS = [
   { name: "카카오페이지", cls: "kakao" },
   { name: "리디북스", cls: "ridi" },
@@ -579,6 +618,7 @@ const PLATFORMS = [
 
 let allRows = [];
 let romanceRows = [];
+let volumeRows = [];
 let dateValues = [];
 let dateSet = new Set();
 let romanceDateValues = [];
@@ -1281,9 +1321,11 @@ function updateNavActive(hash){
   const isRomance = hash === "#/romance" || hash.startsWith("#/romance/work/");
   const isInsights = hash === "#/insights";
   const isCompare = hash === "#/compare";
+  const isLaunch = hash === "#/launch";
   document.getElementById("navBoard").classList.toggle(
-    "active", !isInsights && !isRomance && !isCompare && !hash.startsWith("#/work/")
+    "active", !isInsights && !isRomance && !isCompare && !isLaunch && !hash.startsWith("#/work/")
   );
+  document.getElementById("navLaunch").classList.toggle("active", isLaunch);
   document.getElementById("navCompare").classList.toggle("active", isCompare);
   document.getElementById("navInsights").classList.toggle("active", isInsights);
   document.getElementById("navRomance").classList.toggle("active", isRomance);
@@ -1767,6 +1809,271 @@ function renderCompare(){
   });
 }
 
+// ── 신작 추이: 오픈 주(월~일)별로 묶어서, 같은 D+N끼리 이번 주·전주·전전주 작품을 비교 ──
+const LAUNCH_CHECKPOINTS = [1, 3, 5, 7, 30];
+const LAUNCH_MIN_ALL = 5;    // "지난 작품 전체"를 기준으로 삼을 때 필요한 최소 작품 수
+const LAUNCH_MIN_WEEK = 3;   // 한 주 작품들을 기준으로 삼을 때 필요한 최소 작품 수
+const LAUNCH_HI = 1.15, LAUNCH_LO = 0.85;
+const LAUNCH_WEEKS_SHOWN = 3;  // 작품별 표에서 처음부터 펼쳐 둘 주 수
+const COHORT_ROWS = 4;         // 주차별 비교 표에 보여 줄 주 수
+const launchState = { kind: "serial", base: "prev", selected: null, showAll: false };
+const LAUNCH_BASES = [["prev", "전주"], ["prev2", "전전주"], ["all", "지난 작품 전체"]];
+
+/** "5.2만" / "2.3천" / "1,234" → 숫자. 읽을 수 없으면 null. */
+function parseCount(raw){
+  if (raw == null) return null;
+  const m = String(raw).trim().replace(/,/g, "").match(/^([\d.]+)\s*(억|만|천)?$/);
+  if (!m) return null;
+  return Math.round(parseFloat(m[1]) * ({ "억": 1e8, "만": 1e4, "천": 1e3 }[m[2]] || 1));
+}
+function formatCount(n){
+  if (n == null) return "—";
+  if (n >= 1e8) return (n / 1e8).toFixed(1) + "억";
+  if (n >= 1e4) return (n / 1e4).toFixed(1) + "만";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + "천";
+  return String(Math.round(n));
+}
+function addDaysStr(dateStr, n){
+  const d = new Date(dateStr + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function quantile(sortedArr, q){
+  if (!sortedArr.length) return null;
+  const pos = (sortedArr.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (pos - lo);
+}
+/** 날짜가 속한 주의 월요일(YYYY-MM-DD). 시트의 "월요 매일무료"처럼 주는 월요일에 시작한다. */
+function weekStartOf(dateStr){
+  const dow = new Date(dateStr + "T00:00:00Z").getUTCDay(); // 0=일
+  return addDaysStr(dateStr, -((dow + 6) % 7));
+}
+const mdOf = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const weekRange = (start) => `${mdOf(start)}~${mdOf(addDaysStr(start, 6))}`;
+function weekName(k){ return k <= 0 ? "이번 주" : k === 1 ? "전주" : k === 2 ? "전전주" : `${k}주 전`; }
+
+/**
+ * 작품별로 오픈 후 N일째(론칭일+N일) 다운로드수를 뽑는다. 그날 값이 비어 있으면 앞뒤 하루까지 대신 쓰되,
+ * 그 날이 아직 오지 않았으면 대신하지 않고 pending(집계 예정)으로 둔다. 날은 지났는데 기록이 없으면 missing.
+ * thisWeek는 마지막 수집일이 속한 주(= "이번 주")다.
+ */
+function buildLaunchWorks(rows){
+  const dates = rows.map((r) => r["확인날짜"]).filter(Boolean);
+  const lastDate = dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : null;
+  const byUrl = new Map();
+  for (const r of rows){
+    const url = r["URL"], launch = r["론칭일"];
+    if (!url || !launch) continue;
+    if (!byUrl.has(url)) byUrl.set(url, { url, title: "", author: "", launch, obs: new Map() });
+    const w = byUrl.get(url);
+    w.title = r["작품명"] || w.title;
+    w.author = r["작가명"] || w.author;
+    const v = parseCount(r["다운로드수"]);
+    if (v != null) w.obs.set(r["확인날짜"], v);
+  }
+  const works = [...byUrl.values()];
+  for (const w of works){
+    w.week = weekStartOf(w.launch);
+    w.cp = {};
+    for (const n of LAUNCH_CHECKPOINTS){
+      const due = addDaysStr(w.launch, n);
+      const pending = lastDate && due > lastDate;
+      const hit = pending ? null : [due, addDaysStr(due, -1), addDaysStr(due, 1)].find((d) => w.obs.has(d));
+      w.cp[n] = hit
+        ? { value: w.obs.get(hit), due, status: "ok" }
+        : { value: null, due, status: pending ? "pending" : "missing" };
+    }
+    const a = w.cp[1].value, b = w.cp[7].value;
+    w.shape = a > 0 && b != null ? b / a : null;
+  }
+  works.sort((x, y) => (x.launch < y.launch ? 1 : x.launch > y.launch ? -1 : (x.title < y.title ? -1 : 1))); // 최근 오픈순
+  return { works, lastDate, thisWeek: lastDate ? weekStartOf(lastDate) : null };
+}
+
+const launchVal = (w, n) => (n === "shape" ? w.shape : w.cp[n].value);
+/** 작품 묶음의 체크포인트 통계. 값이 minN개 미만이면 median 등은 null (n은 값이 있는 작품 수). */
+function statOf(set, n, minN){
+  const vals = set.map((w) => launchVal(w, n)).filter((v) => v != null).sort((a, b) => a - b);
+  const ok = vals.length >= minN && vals.length > 0;
+  return { n: vals.length, median: ok ? quantile(vals, 0.5) : null, q25: ok ? quantile(vals, 0.25) : null, q75: ok ? quantile(vals, 0.75) : null };
+}
+const launchMinFor = (base) => (base === "all" ? LAUNCH_MIN_ALL : LAUNCH_MIN_WEEK);
+/** 작품 w를 비교할 기준 묶음: prev=그 작품이 오픈한 주의 바로 앞 주, prev2=그 전 주, all=자기 자신을 뺀 전체. */
+function baseSetFor(works, w, base){
+  if (base === "all") return works.filter((x) => x !== w);
+  const ws = addDaysStr(w.week, base === "prev" ? -7 : -14);
+  return works.filter((x) => x.week === ws);
+}
+function ratioVs(w, n, set, minN){
+  const own = launchVal(w, n);
+  if (own == null) return null;
+  const st = statOf(set, n, minN);
+  return st.median > 0 ? own / st.median : null;
+}
+function ratioClass(r){ return r >= LAUNCH_HI ? "hi" : (r < LAUNCH_LO ? "lo" : "mid"); }
+function ratioMark(r){ return r >= LAUNCH_HI ? "▲" : (r < LAUNCH_LO ? "▼" : "–"); }
+
+function launchCellHtml(valueText, ratio){
+  if (ratio == null) return `<div class="lcell base"><b>${valueText}</b><i>표본 부족</i></div>`;
+  return `<div class="lcell ${ratioClass(ratio)}"><b>${valueText}</b><i>${ratioMark(ratio)} ${ratio.toFixed(1)}배</i></div>`;
+}
+
+/** 주차별 비교 표의 한 칸: 그 주 작품들의 중앙값 + 한 주 전/두 주 전 주 대비 배수. */
+function cohortCellHtml(c, n, byWeek){
+  const st = statOf(c.works, n, 1);
+  if (st.median == null){
+    const allPending = c.works.every((w) => w.cp[n].status === "pending");
+    return `<span class="lnone">${allPending ? "집계 전" : "기록 없음"}</span>`;
+  }
+  const lines = [];
+  let cls = "base";
+  [1, 2].forEach((k) => {
+    const older = byWeek.get(addDaysStr(c.week, -7 * k));
+    if (!older) return;
+    const ost = statOf(older.works, n, LAUNCH_MIN_WEEK);
+    if (ost.median == null || !(ost.median > 0)) return;
+    const r = st.median / ost.median;
+    if (cls === "base") cls = ratioClass(r);
+    lines.push(`<i>−${k}주 ${ratioMark(r)} ${r.toFixed(1)}배</i>`);
+  });
+  if (st.n < c.works.length) lines.push(`<i>${st.n}/${c.works.length}개 집계</i>`);
+  return `<div class="lcell ${cls}"><b>${formatCount(st.median)}</b>${lines.join("")}</div>`;
+}
+
+function launchChartSvg(w, stat, baseLabel){
+  const xs = [70, 190, 310, 430, 550];
+  const pts = LAUNCH_CHECKPOINTS.map((n, i) => ({ n, x: xs[i], v: w.cp[n].value, s: stat[n] }));
+  const topVals = pts.flatMap((p) => [p.v, p.s.q75]).filter((v) => v != null);
+  if (!topVals.length) return "";
+  const raw = Math.max(...topVals);
+  const step = Math.pow(10, Math.floor(Math.log10(raw)));
+  const ymax = [1, 2, 2.5, 5, 10].map((k) => k * step).find((v) => v >= raw) || raw;
+  const y = (v) => (190 - (v / ymax) * 176).toFixed(1);
+  const bandPts = pts.filter((p) => p.s.q25 != null);
+  const band = bandPts.length >= 2
+    ? `<polygon points="${bandPts.map((p) => `${p.x},${y(p.s.q75)}`).join(" ")} ${[...bandPts].reverse().map((p) => `${p.x},${y(p.s.q25)}`).join(" ")}" fill="var(--accent)" fill-opacity=".22"/>` : "";
+  const med = bandPts.length >= 2
+    ? `<polyline points="${bandPts.map((p) => `${p.x},${y(p.s.median)}`).join(" ")}" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-dasharray="5 4"/>` : "";
+  const mine = pts.filter((p) => p.v != null);
+  const line = mine.length >= 2
+    ? `<polyline points="${mine.map((p) => `${p.x},${y(p.v)}`).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="3"/>` : "";
+  const dots = mine.map((p) => `<circle cx="${p.x}" cy="${y(p.v)}" r="4" fill="var(--surface-solid)" stroke="var(--accent)" stroke-width="2"/>`).join("");
+  const grid = [0, ymax / 2, ymax].map((v) =>
+    `<line x1="70" y1="${y(v)}" x2="550" y2="${y(v)}" stroke="var(--hairline)"/><text x="58" y="${Number(y(v)) + 4}" text-anchor="end" font-size="12" fill="var(--text-muted)">${v ? formatCount(v) : "0"}</text>`).join("");
+  const xl = pts.map((p) => `<text x="${p.x}" y="212" text-anchor="middle" font-size="12" fill="var(--text-muted)">D+${p.n}</text>`).join("");
+  const last = bandPts[bandPts.length - 1], lastMine = mine[mine.length - 1];
+  const legend =
+    (last ? `<text x="566" y="${Number(y(last.s.q75)) + 4}" font-size="12.5" fill="var(--text-muted)">25~75% 범위</text><text x="566" y="${Number(y(last.s.median)) + 16}" font-size="12.5" fill="var(--text-muted)">${escapeHtml(baseLabel)} 중앙값</text>` : "") +
+    (lastMine ? `<text x="566" y="${Number(y(lastMine.v)) + 4}" font-size="12.5" font-weight="700" fill="var(--accent)">이 작품</text>` : "");
+  return `<svg viewBox="0 0 740 224" role="img" aria-label="${escapeHtml(w.title)}의 오픈 후 다운로드수 추이와 ${escapeHtml(baseLabel)} 작품 중앙값 비교 그래프">${grid}${band}${med}${line}${dots}${xl}${legend}</svg>`;
+}
+
+function renderLaunch(){
+  const wrap = document.getElementById("launchWrap");
+  const kind = launchState.kind, base = launchState.base;
+  const rows = kind === "serial" ? romanceRows : volumeRows;
+  const { works, lastDate, thisWeek } = buildLaunchWorks(rows);
+  const tabs = [["serial", "연재 (매일10시무료)"], ["volume", "단행본"]].map(([k, label]) =>
+    `<button type="button" class="pill${k === kind ? " active" : ""}" data-kind="${k}">${label}</button>`).join("");
+
+  if (!works.length){
+    wrap.innerHTML = `<div class="compare-bar"><div class="view-nav">${tabs}</div></div>
+      <div class="empty-col">${kind === "volume" ? "단행본은 수집을 시작한 날부터 쌓여요. 아직 기록된 작품이 없어요." : "아직 기록된 작품이 없어요."}</div>`;
+  } else {
+    // 오픈 주별 묶음 (최근 주가 위)
+    const byWeek = new Map();
+    for (const w of works){
+      if (!byWeek.has(w.week)) byWeek.set(w.week, { week: w.week, works: [] });
+      byWeek.get(w.week).works.push(w);
+    }
+    const cohorts = [...byWeek.values()].sort((a, b) => (a.week < b.week ? 1 : -1));
+    const relOf = (c) => Math.round((new Date(thisWeek) - new Date(c.week)) / (7 * 86400000));
+    const nameOf = (c) => weekName(relOf(c));
+
+    // 1) 주차별 비교 표
+    const cohortRows = cohorts.slice(0, COHORT_ROWS).map((c) => `<tr>
+      <th scope="row"><div class="lname"><b>${nameOf(c)}</b><span>${weekRange(c.week)} 오픈 · 작품 ${c.works.length}개</span></div></th>
+      ${LAUNCH_CHECKPOINTS.map((n) => `<td class="lc">${cohortCellHtml(c, n, byWeek)}</td>`).join("")}</tr>`).join("");
+    const allCell = (n) => {
+      const st = statOf(works, n, LAUNCH_MIN_ALL);
+      if (st.median == null) return `<div class="lcell base"><b>—</b><i>표본 부족 ${st.n}/${LAUNCH_MIN_ALL}</i></div>`;
+      return `<div class="lcell base"><b>${formatCount(st.median)}</b><i>${formatCount(st.q25)}~${formatCount(st.q75)} · ${st.n}개</i></div>`;
+    };
+    const cohortTable = `<table class="compare-table launch-table"><thead><tr><th scope="col" style="width:25%">오픈 주</th>${LAUNCH_CHECKPOINTS.map((n) => `<th scope="col" class="lc" style="width:15%">D+${n} 중앙값</th>`).join("")}</tr></thead>
+      <tbody>${cohortRows}</tbody>
+      <tfoot><tr><th scope="row"><div class="lname"><b>지난 작품 전체</b><span>아래는 25~75% 범위 · 작품 수</span></div></th>${LAUNCH_CHECKPOINTS.map((n) => `<td class="lc">${allCell(n)}</td>`).join("")}</tr></tfoot></table>`;
+
+    // 2) 오픈 주별 작품 표
+    const shownCohorts = launchState.showAll ? cohorts : cohorts.slice(0, LAUNCH_WEEKS_SHOWN);
+    const baseSetOf = (w) => baseSetFor(works, w, base);
+    const minN = launchMinFor(base);
+    const shownWorks = shownCohorts.flatMap((c) => c.works);
+    const sel = works.find((w) => w.url === launchState.selected)
+      || shownWorks.find((w) => LAUNCH_CHECKPOINTS.filter((n) => w.cp[n].value != null).length >= 2) || shownWorks[0] || works[0];
+    const dueText = (c) => `${mdOf(c.due)} 집계`;
+    const link = (w) => kind === "serial"
+      ? `<a href="#/romance/work/${encodeURIComponent(w.url)}">${escapeHtml(w.title)}</a>`
+      : `<a href="${escapeHtml(w.url)}" target="_blank" rel="noopener">${escapeHtml(w.title)}</a>`;
+    const workRow = (w) => {
+      const set = baseSetOf(w);
+      const cells = LAUNCH_CHECKPOINTS.map((n) => {
+        const c = w.cp[n];
+        if (c.value != null) return `<td class="lc">${launchCellHtml(formatCount(c.value), ratioVs(w, n, set, minN))}</td>`;
+        return `<td class="lc"><span class="lnone">${c.status === "pending" ? dueText(c) : "기록 없음"}</span></td>`;
+      }).join("");
+      const shapeCell = w.shape != null ? launchCellHtml(w.shape.toFixed(1) + "배", ratioVs(w, "shape", set, minN)) : `<span class="lnone">—</span>`;
+      const picked = w === sel;
+      return `<tr><th scope="row"><div class="lname">${link(w)}<span>${escapeHtml(w.launch.replace(/-/g, "."))} 오픈 · <button type="button" class="lbtn" data-pick="${escapeHtml(w.url)}" aria-pressed="${picked}">${picked ? "아래 차트에 표시 중" : "추이 보기"}</button></span></div></th>${cells}<td class="lc">${shapeCell}</td></tr>`;
+    };
+    const groups = shownCohorts.map((c) =>
+      `<tr class="lgroup"><th colspan="7" scope="colgroup">${nameOf(c)} · ${weekRange(c.week)} · 작품 ${c.works.length}개</th></tr>${c.works.map(workRow).join("")}`).join("");
+    const hiddenWeeks = cohorts.length - LAUNCH_WEEKS_SHOWN;
+    const more = hiddenWeeks > 0
+      ? `<div class="launch-more"><button type="button" data-more="1">${launchState.showAll ? "최근 3주만 보기" : `이전 ${hiddenWeeks}주 더 보기`}</button></div>` : "";
+
+    // 3) 선택한 작품 차트
+    const baseLabel = base === "prev" ? "전주" : base === "prev2" ? "전전주" : "전체";
+    const set = baseSetOf(sel);
+    const stat = {};
+    LAUNCH_CHECKPOINTS.forEach((n) => { stat[n] = statOf(set, n, minN); });
+    const have = LAUNCH_CHECKPOINTS.filter((n) => sel.cp[n].value != null && ratioVs(sel, n, set, minN) != null);
+    const fmt = (n) => ratioVs(sel, n, set, minN).toFixed(1);
+    const caption = have.length >= 2
+      ? `D+${have[0]}에는 ${baseLabel} 중앙값의 ${fmt(have[0])}배, D+${have[have.length - 1]}에는 ${fmt(have[have.length - 1])}배예요.`
+      : `${baseLabel} 작품이 ${minN}개 이상 쌓이고 이 작품의 체크포인트가 2개 이상이면 비교해서 보여 드려요.`;
+    const baseTabs = LAUNCH_BASES.map(([k, label]) =>
+      `<button type="button" class="pill${k === base ? " active" : ""}" data-base="${k}">${label}</button>`).join("");
+
+    wrap.innerHTML = `
+      <div class="compare-bar"><div class="view-nav">${tabs}</div>
+        <span class="compare-basis">로맨스 · ${lastDate} 기준 · 주는 월~일</span></div>
+      <h2 class="launch-h">주차별 비교</h2>
+      <p class="compare-note" style="margin:0 0 10px;">같은 오픈 후 일수(D+N)끼리, 그 주에 오픈한 작품들의 중앙값이에요. 칸 아래 −1주·−2주는 한 주·두 주 앞선 주 작품들 대비 배수예요(작품이 ${LAUNCH_MIN_WEEK}개 이상일 때만).</p>
+      <div class="compare-scroll">${cohortTable}</div>
+      <div class="compare-bar" style="margin-top:28px;"><h2 class="launch-h" style="margin:0;">오픈 주별 작품</h2>
+        <div class="view-nav" aria-label="비교 기준"><span class="compare-basis" style="padding:0 8px 0 4px;">비교 기준</span>${baseTabs}</div></div>
+      <p class="compare-note" style="margin:0 0 12px;">작품 칸 아래 숫자는 ${base === "all" ? "자기 자신을 뺀 지난 작품 전체" : `그 작품이 오픈한 주의 ${base === "prev" ? "바로 앞 주(전주)" : "두 주 앞(전전주)"} 작품들`}의 중앙값 대비예요. ▲ ${LAUNCH_HI}배 이상 · – ${LAUNCH_LO}~${LAUNCH_HI}배 · ▼ ${LAUNCH_LO}배 미만. 기준 작품이 ${minN}개 미만이면 "표본 부족"이에요.</p>
+      <div class="compare-scroll"><table class="compare-table launch-table">
+        <thead><tr><th scope="col" style="width:25%">작품</th>${LAUNCH_CHECKPOINTS.map((n) => `<th scope="col" class="lc" style="width:13%">D+${n}</th>`).join("")}<th scope="col" class="lc" style="width:10%">D+7 ÷ D+1</th></tr></thead>
+        <tbody>${groups}</tbody></table></div>${more}
+      <div class="launch-chart"><h3>${escapeHtml(sel.title)}의 오픈 후 추이</h3><p>${caption}</p>${launchChartSvg(sel, stat, baseLabel)}</div>
+      <p class="compare-note">다운로드수는 사이트가 "5.2만"처럼 반올림해서 보여 줘서, 값이 작은 작품일수록 배수가 흔들려요. 그날 값이 비면 앞뒤 하루 값으로 대신하고, 아직 오지 않은 날짜는 "집계" 예정일로 표시해요.</p>`;
+  }
+
+  wrap.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
+    launchState.kind = b.dataset.kind; launchState.selected = null; launchState.showAll = false; renderLaunch();
+  }));
+  wrap.querySelectorAll("[data-base]").forEach((b) => b.addEventListener("click", () => {
+    launchState.base = b.dataset.base; renderLaunch();
+  }));
+  wrap.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    launchState.selected = b.dataset.pick; renderLaunch();
+  }));
+  wrap.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {
+    launchState.showAll = !launchState.showAll; renderLaunch();
+  }));
+}
+
 function route(){
   const hash = location.hash;
   const header = document.querySelector(".topbar");
@@ -1776,9 +2083,10 @@ function route(){
   const romanceView = document.getElementById("romanceView");
   const romanceDetailView = document.getElementById("romanceDetailView");
   const compareView = document.getElementById("compareView");
+  const launchView = document.getElementById("launchView");
 
   // 모든 화면을 일단 숨기고, 라우팅된 화면 하나만 켠다.
-  [boardView, insightsView, detailView, romanceView, romanceDetailView, compareView].forEach((el) => {
+  [boardView, insightsView, detailView, romanceView, romanceDetailView, compareView, launchView].forEach((el) => {
     el.style.display = "none";
   });
 
@@ -1796,6 +2104,11 @@ function route(){
     header.style.display = "flex";
     insightsView.style.display = "block";
     renderInsights();
+    window.scrollTo(0, 0);
+  } else if (hash === "#/launch"){
+    header.style.display = "flex";
+    launchView.style.display = "block";
+    renderLaunch();
     window.scrollTo(0, 0);
   } else if (hash === "#/compare"){
     header.style.display = "flex";
@@ -1933,9 +2246,17 @@ Promise.all([
     })
     .then((text) => Papa.parse(text, { header: true, skipEmptyLines: true }).data)
     .catch(() => []),
-]).then(([mainData, romanceData]) => {
+  fetch(VOLUME_CSV_PATH)
+    .then((res) => {
+      if (!res.ok) throw new Error("Volume CSV fetch failed");
+      return res.text();
+    })
+    .then((text) => Papa.parse(text, { header: true, skipEmptyLines: true }).data)
+    .catch(() => []),
+]).then(([mainData, romanceData, volumeData]) => {
   allRows = mainData;
   romanceRows = romanceData;
+  volumeRows = volumeData;
   setup();
 });
 </script>
