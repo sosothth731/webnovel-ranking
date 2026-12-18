@@ -55,6 +55,23 @@ window.location.hash = "#/launch";
 await wait();
 assert($("#launchView").style.display === "block" && $("#navLaunch").classList.contains("active"), "#/launch: 화면이 보이고 탭이 active");
 
+// ── 론칭 요일 필터: 기본은 월·토. 테스트 데이터는 월~수에 걸쳐 있다
+const chips = () => [...window.document.querySelectorAll("#launchWrap [data-day]")];
+const chipText = () => chips().map((b) => b.textContent.trim()).join("|");
+assert(chipText() === "월 3|화 4|수 3|목 0|금 0|토 0|일 0", `요일 칩과 요일별 론칭 작품 수(필터 적용 전): ${chipText()}`);
+assert(chips().filter((b) => b.classList.contains("active")).map((b) => b.dataset.day).join() === "1,6", "기본 선택은 월(1)·토(6)");
+const mondayOnly = [...window.document.querySelectorAll("#launchWrap table")[1].querySelectorAll("tbody tr:not(.lgroup) th a")].map((a) => a.textContent).sort().join();
+assert(mondayOnly === "A1,B1,T1", `월·토 기본 필터: 월요일 론칭 A1,B1,T1만 보인다 (${mondayOnly})`);
+assert(norm($("#launchWrap")).includes("작품 1개") && !norm($("#launchWrap")).includes("A2"), "화요일 작품(A2 등)은 빠진다");
+$('[data-day="1"]').click(); await wait();
+$('[data-day="6"]').click(); await wait();
+assert(norm($("#launchWrap")).includes("선택한 론칭 요일에 오픈한 작품이 없어요"), "월·토를 모두 끄면 안내 문구(칩은 그대로 남는다)");
+assert(chips().length === 7, "빈 결과에도 요일 칩은 남아 있다");
+$('[data-day="1"]').click(); await wait();
+// 이후 케이스는 모든 요일을 켠 상태에서 확인 (월은 방금 켰고, 토는 꺼진 상태)
+for (const d of [2, 3, 4, 5, 6, 0]) { $(`[data-day="${d}"]`).click(); await wait(); }
+assert(chips().every((b) => b.classList.contains("active")), "요일을 모두 켤 수 있다");
+
 // ── 주차별 비교 표
 const names = [...window.document.querySelectorAll("#launchWrap table")[0].querySelectorAll("tbody th b")].map((b) => b.textContent);
 assert(JSON.stringify(names) === JSON.stringify(["이번 주", "전주", "전전주", "3주 전"]), `주차 행: 이번 주/전주/전전주/3주 전 (${names})`);

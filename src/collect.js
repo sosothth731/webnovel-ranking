@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { collectKakaoPage } from "./scrapers/kakaopage.js";
-import { collectRidibooks } from "./scrapers/ridibooks.js";
+import { collectRidibooksEbook, collectRidibooksWebnovel } from "./scrapers/ridibooks.js";
 import { collectNaverSeries } from "./scrapers/naverseries.js";
 import { collectNaverDailyFreeNewRomance } from "./scrapers/naverseries-dailyfree-romance.js";
 import { collectNaverVolumeRomanceNew } from "./scrapers/naverseries-volume-romance.js";
@@ -16,7 +16,8 @@ import { closeBrowser } from "./lib/browser.js";
 
 const PLATFORMS = [
   { name: "카카오페이지", run: collectKakaoPage },
-  { name: "리디북스", run: collectRidibooks },
+  { name: "리디북스(웹소설)", run: collectRidibooksWebnovel },
+  { name: "리디북스(e북)", run: collectRidibooksEbook },
   { name: "네이버시리즈", run: collectNaverSeries },
 ];
 

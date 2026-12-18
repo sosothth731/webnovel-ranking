@@ -34,6 +34,10 @@
     --ridi-text: #2C5C82;
     --ridi-head: #85B4D6;
 
+    --ridib-tint: #E4E3F6;
+    --ridib-text: #4B4A9A;
+    --ridib-head: #9A98D6;
+
     --naver-tint: #DEEFDF;
     --naver-text: #3A6B45;
     --naver-head: #8ECC98;
@@ -62,6 +66,10 @@
     --ridi-tint: rgba(34,211,238,0.14);
     --ridi-text: #22D3EE;
     --ridi-head: #22D3EE;
+
+    --ridib-tint: rgba(129,140,248,0.16);
+    --ridib-text: #A5B4FC;
+    --ridib-head: #A5B4FC;
 
     --naver-tint: rgba(52,211,153,0.14);
     --naver-text: #34D399;
@@ -222,7 +230,8 @@
   .cal-day.selected{ background: var(--accent) !important; color:#fff !important; }
   .cal-day:disabled:not(.has-data){ opacity:0.35; }
 
-  .board{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: start; }
+  .board{ display:grid; grid-template-columns: repeat(4, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1180px){ .board{ grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 860px){ .board{ grid-template-columns: 1fr; } }
 
   .column-head{
@@ -231,6 +240,7 @@
   .dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
   .dot.kakao{ background: var(--kakao-head); }
   .dot.ridi{ background: var(--ridi-head); }
+  .dot.ridib{ background: var(--ridib-head); }
   .dot.naver{ background: var(--naver-head); }
   .column-title{ font-weight:700; font-size:14.5px; }
   .column-count{
@@ -257,6 +267,7 @@
   }
   .rank-badge.kakao{ background: var(--kakao-tint); color: var(--kakao-text); }
   .rank-badge.ridi{ background: var(--ridi-tint); color: var(--ridi-text); }
+  .rank-badge.ridib{ background: var(--ridib-tint); color: var(--ridib-text); }
   .rank-badge.naver{ background: var(--naver-tint); color: var(--naver-text); }
   .card-launch{ margin-left:auto; font-size:10.5px; color: var(--text-muted); white-space:nowrap; }
   .card-external{
@@ -277,6 +288,7 @@
   .chip{ font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:600; }
   .chip.kakao{ background: var(--kakao-tint); color: var(--kakao-text); }
   .chip.ridi{ background: var(--ridi-tint); color: var(--ridi-text); }
+  .chip.ridib{ background: var(--ridib-tint); color: var(--ridib-text); }
   .chip.naver{ background: var(--naver-tint); color: var(--naver-text); }
 
   .spark-row{ display:flex; align-items:center; gap:8px; margin-bottom:8px; }
@@ -472,7 +484,7 @@
     <div class="brand-icon">📖</div>
     <div>
       <div class="brand-title">웹소설 랭킹 보드</div>
-      <div class="brand-sub">카카오페이지 · 리디북스 · 네이버시리즈 로맨스 TOP15</div>
+      <div class="brand-sub">카카오페이지 · 리디북스(웹소설·e북) · 네이버시리즈 로맨스 TOP15</div>
     </div>
   </div>
   <div class="view-nav">
@@ -612,7 +624,8 @@ const ROMANCE_CSV_PATH = "output/naver_dailyfree_romance_new.csv";
 const VOLUME_CSV_PATH = "output/naver_volume_romance_new.csv";
 const PLATFORMS = [
   { name: "카카오페이지", cls: "kakao" },
-  { name: "리디북스", cls: "ridi" },
+  { name: "리디북스(웹소설)", cls: "ridi" },
+  { name: "리디북스(e북)", cls: "ridib" },
   { name: "네이버시리즈", cls: "naver" }
 ];
 
@@ -949,8 +962,8 @@ function renderRomanceBoard(){
     </div>`;
 }
 
-const CHART_COLOR_LIGHT = { kakao: "#C99A2E", ridi: "#3E7FA6", naver: "#4C9A5B" };
-const CHART_COLOR_DARK = { kakao: "#F0B429", ridi: "#22D3EE", naver: "#34D399" };
+const CHART_COLOR_LIGHT = { kakao: "#C99A2E", ridi: "#3E7FA6", ridib: "#6A68B8", naver: "#4C9A5B" };
+const CHART_COLOR_DARK = { kakao: "#F0B429", ridi: "#22D3EE", ridib: "#A5B4FC", naver: "#34D399" };
 
 function chartColorFor(cls){
   const map = isDarkTheme() ? CHART_COLOR_DARK : CHART_COLOR_LIGHT;
@@ -962,9 +975,11 @@ function chartColorFor(cls){
  * 그래프에 쓸 숫자를 뽑아낸다. 리디북스는 괄호 안 리뷰수를 사용한다
  * (별점은 0~5 범위라 추이 그래프에 안 맞아서, 리뷰수 증가로 대체).
  */
+// 옛 데이터의 이름은 "리디북스"(당시 수집 주소가 e북 목록이었다). 새 이름은 "리디북스(웹소설)" / "리디북스(e북)".
+const isRidiPlatform = (platform) => typeof platform === "string" && platform.startsWith("리디북스");
 function parseMetricNumber(platform, raw){
   if (!raw) return null;
-  if (platform === "리디북스"){
+  if (isRidiPlatform(platform)){
     const m = raw.match(/\(([\d,]+)\)/);
     return m ? Number(m[1].replace(/,/g, "")) : null;
   }
@@ -977,7 +992,7 @@ function parseMetricNumber(platform, raw){
 }
 
 function chartYLabel(platform){
-  return platform === "리디북스" ? "리뷰수" : (platform === "네이버시리즈" ? "다운로드수" : "뷰수");
+  return isRidiPlatform(platform) ? "리뷰수" : (platform === "네이버시리즈" ? "다운로드수" : "뷰수");
 }
 
 function buildLineChartSvg(points, color){
@@ -1695,7 +1710,8 @@ function sortCompareRows(list, key, dir){
 
 const COMPARE_NOTES = {
   "카카오페이지": "뷰수 기준이에요.",
-  "리디북스": "리디북스는 별점이 아니라 리뷰수 기준이에요.",
+  "리디북스(웹소설)": "리디북스는 별점이 아니라 리뷰수 기준이에요.",
+  "리디북스(e북)": "리디북스는 별점이 아니라 리뷰수 기준이에요.",
   "네이버시리즈": "다운로드수는 사이트가 \"5.2만\"처럼 반올림해서 보여 줘서, 증가량에 ±500 안팎 오차가 있어요."
 };
 
@@ -1816,7 +1832,9 @@ const LAUNCH_MIN_WEEK = 3;   // 한 주 작품들을 기준으로 삼을 때 필
 const LAUNCH_HI = 1.15, LAUNCH_LO = 0.85;
 const LAUNCH_WEEKS_SHOWN = 3;  // 작품별 표에서 처음부터 펼쳐 둘 주 수
 const COHORT_ROWS = 4;         // 주차별 비교 표에 보여 줄 주 수
-const launchState = { kind: "serial", base: "prev", selected: null, showAll: false };
+// 연재(매일10시무료)는 기본으로 월·토 론칭 작품만 본다(편집팀 기준). 요일은 화면에서 켜고 끌 수 있다. 0=일 ... 6=토
+const launchState = { kind: "serial", base: "prev", selected: null, showAll: false, days: [1, 6] };
+const DOW_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 const LAUNCH_BASES = [["prev", "전주"], ["prev2", "전전주"], ["all", "지난 작품 전체"]];
 
 /** "5.2만" / "2.3천" / "1,234" → 숫자. 읽을 수 없으면 null. */
@@ -1972,13 +1990,27 @@ function renderLaunch(){
   const wrap = document.getElementById("launchWrap");
   const kind = launchState.kind, base = launchState.base;
   const rows = kind === "serial" ? romanceRows : volumeRows;
-  const { works, lastDate, thisWeek } = buildLaunchWorks(rows);
+  const built = buildLaunchWorks(rows);
+  const { lastDate, thisWeek } = built;
+  const dowOf = (w) => new Date(w.launch + "T00:00:00Z").getUTCDay();
+  const dayCounts = {};
+  built.works.forEach((w) => { dayCounts[dowOf(w)] = (dayCounts[dowOf(w)] || 0) + 1; });
+  const works = kind === "serial" ? built.works.filter((w) => launchState.days.includes(dowOf(w))) : built.works;
   const tabs = [["serial", "연재 (매일10시무료)"], ["volume", "단행본"]].map(([k, label]) =>
     `<button type="button" class="pill${k === kind ? " active" : ""}" data-kind="${k}">${label}</button>`).join("");
+  // 연재만: 론칭 요일 필터. 요일 옆 숫자는 그 요일에 론칭한 전체 작품 수(필터 적용 전).
+  const dayChips = kind !== "serial" ? "" :
+    `<div class="view-nav" aria-label="론칭 요일"><span class="compare-basis" style="padding:0 8px 0 4px;">론칭 요일</span>${
+      [1, 2, 3, 4, 5, 6, 0].map((d) => {
+        const on = launchState.days.includes(d);
+        return `<button type="button" class="pill${on ? " active" : ""}" data-day="${d}" aria-pressed="${on}">${DOW_NAMES[d]} ${dayCounts[d] || 0}</button>`;
+      }).join("")}</div>`;
 
   if (!works.length){
-    wrap.innerHTML = `<div class="compare-bar"><div class="view-nav">${tabs}</div></div>
-      <div class="empty-col">${kind === "volume" ? "단행본은 수집을 시작한 날부터 쌓여요. 아직 기록된 작품이 없어요." : "아직 기록된 작품이 없어요."}</div>`;
+    wrap.innerHTML = `<div class="compare-bar"><div class="view-nav">${tabs}</div>${dayChips}</div>
+      <div class="empty-col">${built.works.length
+        ? "선택한 론칭 요일에 오픈한 작품이 없어요. 요일을 바꿔 보세요."
+        : (kind === "volume" ? "단행본은 수집을 시작한 날부터 쌓여요. 아직 기록된 작품이 없어요." : "아직 기록된 작품이 없어요.")}</div>`;
   } else {
     // 오픈 주별 묶음 (최근 주가 위)
     const byWeek = new Map();
@@ -2045,7 +2077,7 @@ function renderLaunch(){
       `<button type="button" class="pill${k === base ? " active" : ""}" data-base="${k}">${label}</button>`).join("");
 
     wrap.innerHTML = `
-      <div class="compare-bar"><div class="view-nav">${tabs}</div>
+      <div class="compare-bar"><div class="view-nav">${tabs}</div>${dayChips}
         <span class="compare-basis">로맨스 · ${lastDate} 기준 · 주는 월~일</span></div>
       <h2 class="launch-h">주차별 비교</h2>
       <p class="compare-note" style="margin:0 0 10px;">같은 오픈 후 일수(D+N)끼리, 그 주에 오픈한 작품들의 중앙값이에요. 칸 아래 −1주·−2주는 한 주·두 주 앞선 주 작품들 대비 배수예요(작품이 ${LAUNCH_MIN_WEEK}개 이상일 때만).</p>
@@ -2062,6 +2094,11 @@ function renderLaunch(){
 
   wrap.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
     launchState.kind = b.dataset.kind; launchState.selected = null; launchState.showAll = false; renderLaunch();
+  }));
+  wrap.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => {
+    const d = Number(b.dataset.day), i = launchState.days.indexOf(d);
+    if (i >= 0) launchState.days.splice(i, 1); else launchState.days.push(d);
+    launchState.selected = null; launchState.showAll = false; renderLaunch();
   }));
   wrap.querySelectorAll("[data-base]").forEach((b) => b.addEventListener("click", () => {
     launchState.base = b.dataset.base; renderLaunch();
@@ -2254,6 +2291,8 @@ Promise.all([
     .then((text) => Papa.parse(text, { header: true, skipEmptyLines: true }).data)
     .catch(() => []),
 ]).then(([mainData, romanceData, volumeData]) => {
+  // 리디 분리 이전에 쌓인 데이터는 이름이 "리디북스"이고 e북 목록이었다 → 새 이름으로 읽는다(CSV 파일은 그대로 둔다)
+  mainData.forEach((r) => { if (r["플랫폼"] === "리디북스") r["플랫폼"] = "리디북스(e북)"; });
   allRows = mainData;
   romanceRows = romanceData;
   volumeRows = volumeData;

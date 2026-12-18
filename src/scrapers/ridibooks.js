@@ -3,7 +3,19 @@ import { fetchHtml, sleep, extractRatingAndReviewCount, extractEarliestDate } fr
 import { deepFindArray, findEarliestDateField } from "../lib/deepFind.js";
 import { fetchHtmlViaBrowser } from "../lib/browser.js";
 
-const LIST_URL = "https://ridibooks.com/bestsellers/romance";
+// 리디북스 로맨스 베스트셀러는 "웹소설"과 "e북"이 서로 다른 목록이라 따로 수집한다.
+// (플랫폼 이름이 CSV의 "플랫폼" 열에 그대로 저장된다. 예전 데이터는 e북 목록으로 쌓였고 이름이 "리디북스"였다.)
+// 주소를 바꿔야 할 때는 코드를 고치지 않고 환경변수 RIDI_EBOOK_URL / RIDI_WEBNOVEL_URL 로 덮어쓸 수 있다.
+export const RIDI_SOURCES = {
+  ebook: {
+    platform: "리디북스(e북)",
+    listUrl: process.env.RIDI_EBOOK_URL || "https://ridibooks.com/bestsellers/romance",
+  },
+  webnovel: {
+    platform: "리디북스(웹소설)",
+    listUrl: process.env.RIDI_WEBNOVEL_URL || "https://ridibooks.com/bestsellers/romance_serial",
+  },
+};
 const REQUEST_DELAY_MS = Number(process.env.REQUEST_DELAY_MS || 500);
 
 // 리디북스가 HTTP 403(Forbidden)으로 막는 경우를 줄이기 위해, 실제 브라우저가 페이지를 열 때
@@ -42,8 +54,11 @@ async function fetchRidiHtml(url) {
   return fetchHtml(url, { headers: RIDI_HEADERS });
 }
 
-export async function collectRidibooks() {
-  const html = await fetchRidiHtml(LIST_URL);
+export const collectRidibooksEbook = () => collectRidiBestsellers(RIDI_SOURCES.ebook);
+export const collectRidibooksWebnovel = () => collectRidiBestsellers(RIDI_SOURCES.webnovel);
+
+async function collectRidiBestsellers({ platform, listUrl }) {
+  const html = await fetchRidiHtml(listUrl);
   const $ = cheerio.load(html);
 
   let items = extractFromNextData($);
@@ -56,17 +71,26 @@ export async function collectRidibooks() {
 
   if (!items.length) {
     throw new Error(
-      "리디북스: 베스트 목록에서 작품을 하나도 찾지 못했습니다. 페이지 구조가 바뀌었을 수 있습니다."
+      `${platform}: 베스트 목록에서 작품을 하나도 찾지 못했습니다. 페이지 구조가 바뀌었을 수 있습니다. (${listUrl})`
     );
   }
 
   if (usedFallback) {
     console.warn(
-      "[리디북스] __NEXT_DATA__를 찾지 못해 HTML 직접 파싱으로 대체했습니다. 결과를 한번 검산해보세요."
+      `[${platform}] __NEXT_DATA__를 찾지 못해 HTML 직접 파싱으로 대체했습니다. 결과를 한번 검산해보세요.`
     );
   }
 
   const top15 = items.slice(0, 15);
+
+  // 별점/리뷰수를 읽지 못한 작품이 많으면 목록 구조(필드 이름)가 다른 것이므로 로그로 알려 준다.
+  // (웹소설 목록은 처음 수집하는 것이라 이 경고가 뜨면 알려 주세요.)
+  const noRating = top15.filter((i) => !i.rating || !i.reviewCount).length;
+  if (noRating >= Math.ceil(top15.length / 2)) {
+    console.warn(
+      `[${platform}] 별점/리뷰수를 읽지 못한 작품이 ${top15.length}건 중 ${noRating}건입니다. 목록 구조가 다를 수 있습니다.`
+    );
+  }
 
   // 론칭일과 키워드 둘 다 목록 페이지엔 없어서, 작품 상세페이지를 하나씩 더 조회합니다.
   // (한 작품당 상세페이지는 한 번만 요청하고, 그 안에서 론칭일/키워드를 같이 뽑습니다.)
@@ -77,10 +101,10 @@ export async function collectRidibooks() {
     try {
       detail = await fetchDetailInfo(item.bookId);
     } catch (err) {
-      console.warn(`[리디북스] ${item.title} 상세정보 조회 실패: ${err.message}`);
+      console.warn(`[${platform}] ${item.title} 상세정보 조회 실패: ${err.message}`);
     }
     enriched.push({
-      platform: "리디북스",
+      platform,
       rank: i + 1,
       title: item.title,
       author: item.author,
@@ -346,7 +370,7 @@ function extractDateNearLabel($, labelPattern) {
 
 // 거의 모든 로맨스 책 상세페이지에 공통으로 붙는 사이트 전역 카테고리 라벨.
 // meta keywords 태그 맨 앞에 항상 끼어있어서, 작품 고유 키워드가 아니므로 제외한다.
-const GENERIC_KEYWORDS = new Set(["ebook", "전자책", "로맨스 e북", "e북"]);
+const GENERIC_KEYWORDS = new Set(["ebook", "전자책", "로맨스 e북", "e북", "웹소설", "로맨스 웹소설"]);
 
 async function fetchDetailInfo(bookId) {
   if (!bookId) return { launchDate: "", keywords: "" };

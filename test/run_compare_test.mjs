@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { readFile } from "node:fs/promises";
 
 // 네이버: A(순위 상승·증가 큼), B(순위 하락·증가 작음), C(이탈), D(신규)
-// 카카오: K 하나. 리디: 12-07에만 있음(그 뒤 수집 끊김 안내 확인용)
+// 카카오: K 하나. 리디(e북, 옛 이름 "리디북스"): 12-07에만 있음(수집 끊김 안내 확인용). 리디(웹소설): W 하나
 const U = (n) => `https://example.com/${n}`;
 const row = (d, p, rank, title, launch, type, val, url) =>
   `${d},${p},${rank},${title},작가${title},${launch},${type},"${val}",#로맨스,${url}`;
@@ -17,7 +17,9 @@ const MAIN_CSV = [
   row("2026-12-14", "네이버시리즈", 8, "D", "2026-12-10", "다운로드수", "1만", U("d")),
   row("2026-12-07", "카카오페이지", 1, "K", "2026-01-01", "뷰수", "900,000", U("k")),
   row("2026-12-14", "카카오페이지", 1, "K", "2026-01-01", "뷰수", "1,000,000", U("k")),
-  row("2026-12-07", "리디북스", 2, "R", "2026-02-01", "별점(리뷰수)", "4.5(100)", U("r")),
+  row("2026-12-07", "리디북스", 2, "R", "2026-02-01", "별점(리뷰수)", "4.5(100)", U("r")),            // 분리 이전 옛 이름 → e북으로 읽혀야 함
+  row("2026-12-14", "리디북스(웹소설)", 1, "W", "2026-11-01", "별점(리뷰수)", "4.8(300)", U("w")),
+  row("2026-12-07", "리디북스(웹소설)", 3, "W", "2026-11-01", "별점(리뷰수)", "4.8(200)", U("w")),
   "",
 ].join("\n");
 
@@ -112,11 +114,15 @@ wrap.querySelector('[data-platform="카카오페이지"]').click();
 await wait();
 assert(titles().join() === "K", "카카오페이지로 바꾸면 카카오 작품만 보인다");
 assert(window.document.getElementById("compareWrap").innerHTML.includes("+100,000"), "카카오: 90만→100만, +100,000");
-window.document.querySelector('[data-platform="리디북스"]').click();
+assert([...window.document.querySelectorAll("#compareWrap [data-platform]")].map((b) => b.dataset.platform).join() === "카카오페이지,리디북스(웹소설),리디북스(e북),네이버시리즈", "플랫폼 탭은 4개: 카카오·리디(웹소설)·리디(e북)·네이버");
+window.document.querySelector('[data-platform="리디북스(웹소설)"]').click();
+await wait();
+assert(titles().join() === "W" && window.document.getElementById("compareWrap").innerHTML.includes("+100"), "리디(웹소설): 리뷰수 200→300, +100 (e북과 섞이지 않는다)");
+window.document.querySelector('[data-platform="리디북스(e북)"]').click();
 await wait();
 const ridiHtml = window.document.getElementById("compareWrap").innerHTML;
-assert(titles().join() === "R" && ridiHtml.includes("마지막 수집일은 2026-12-07"), "리디북스: 수집이 12-07에서 끊겼다는 안내와 함께 그 날짜 데이터를 보여 준다");
-assert(ridiHtml.includes("<td class=\"num key\"><span class=\"muted\">2위") === false && ridiHtml.includes("2위"), "리디북스: 기준일(12-07) 순위 2위가 '밖'이 아니라 현재 순위로 나온다");
+assert(titles().join() === "R" && ridiHtml.includes("마지막 수집일은 2026-12-07"), "리디(e북): 옛 이름 '리디북스' 데이터가 e북으로 읽히고, 12-07에서 수집이 끊겼다는 안내와 함께 그 날짜 데이터를 보여 준다");
+assert(ridiHtml.includes("<td class=\"num key\"><span class=\"muted\">2위") === false && ridiHtml.includes("2위"), "리디(e북): 기준일(12-07) 순위 2위가 '밖'이 아니라 현재 순위로 나온다");
 window.eval("compareState.platform = '없는플랫폼'; renderCompare();");
 assert(window.document.getElementById("compareWrap").innerHTML.includes("데이터가 아직 없어요"), "데이터 없는 플랫폼은 안내 문구가 나온다");
 
