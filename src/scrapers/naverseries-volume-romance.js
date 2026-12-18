@@ -11,7 +11,7 @@ const LIST_URL_BASE =
   "https://series.naver.com/novel/specialFreeList.series?specialFreeTypeCode=SEPARATED_VOLUME_CONTENTS&orderTypeCode=NEW";
 const REQUEST_DELAY_MS = Number(process.env.REQUEST_DELAY_MS || 500);
 
-// "신작" = 1권 론칭일이 오늘 기준 N일 이내인 단행본.
+// "신작" = 1권 론칭일이 오늘 기준 N일 이내인 단행본. 마지막 체크포인트가 30일차라서 30일이다.
 const NEW_WINDOW_DAYS = Number(process.env.VOLUME_NEW_WINDOW_DAYS || 30);
 // 목록은 앞쪽부터 이 쪽수/작품 수까지만 훑는다 (작품마다 상세페이지를 추가 조회하므로 상한이 필요).
 const MAX_LIST_PAGES = Number(process.env.VOLUME_MAX_LIST_PAGES || 6);
@@ -87,7 +87,7 @@ export async function collectNaverVolumeRomanceNew() {
     rows.push(buildRow(item, detail, launchDate, url));
   }
 
-  // 목록 앞쪽에서 밀려난 작품도 론칭 후 30일(체크포인트 D+30)까지는 직접 열어서 계속 기록한다.
+  // 목록 앞쪽에서 밀려난 작품도 론칭 후 NEW_WINDOW_DAYS일(30일차 값을 채울 때까지)은 직접 열어서 계속 기록한다.
   const followUps = await findFollowUps(
     OUTPUT_CSV,
     new Set(rows.map((r) => r.url)),

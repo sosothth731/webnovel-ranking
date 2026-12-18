@@ -7,7 +7,7 @@ const LIST_URL_BASE =
   "https://series.naver.com/novel/specialFreeList.series?specialFreeTypeCode=FREEFROMTODAY&orderTypeCode=NEW";
 const REQUEST_DELAY_MS = Number(process.env.REQUEST_DELAY_MS || 500);
 const OUTPUT_CSV = "output/naver_dailyfree_romance_new.csv";
-// 신규 뱃지가 사라진 뒤에도 론칭 후 며칠까지 이어서 기록할지 (D+30 체크포인트를 채우려면 30 이상)
+// 신규 뱃지가 사라진 뒤에도 론칭 후 며칠까지 이어서 기록할지 (마지막 체크포인트가 30일차라서 31일이면 충분하다)
 const FOLLOW_UP_DAYS = Number(process.env.FOLLOW_UP_DAYS || 31);
 const MAX_PAGES_SAFETY = 200; // 사이트가 이상하게 응답해도 무한루프에 빠지지 않도록 하는 안전장치
 
@@ -85,7 +85,7 @@ export async function collectNaverDailyFreeNewRomance() {
   }
 
   // 신규 뱃지가 사라진 작품도 론칭 후 FOLLOW_UP_DAYS일까지는 계속 기록한다.
-  // (이게 없으면 작품이 D+13 즈음 기록에서 사라져 D+30 값을 얻을 수 없다.)
+  // (신규 뱃지는 약 2주 만에 사라져서, 이게 없으면 30일차 값을 얻을 수 없다.)
   const followUps = await findFollowUps(
     OUTPUT_CSV,
     new Set(rows.map((r) => r.url)),
